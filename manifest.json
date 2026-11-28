@@ -1,13 +1,15 @@
 {
-  "name": "Telegram Web",
-  "short_name": "Telegram",
-  "start_url": "./",
+  "name": "Мой Телеграм",
+  "short_name": "Мессенджер",
+  "start_url": "index.html",
   "display": "standalone",
-  "background_color": "#0e1621",
+  "background_color": "#17212b",
   "theme_color": "#17212b",
-  "lang": "ru",
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/5968/5968804.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
   ]
 }
