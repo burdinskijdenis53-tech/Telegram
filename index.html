@@ -7,11 +7,9 @@
     <style>
         body { font-family: sans-serif; background-color: #17212b; color: white; margin: 0; padding: 20px; display: flex; flex-direction: column; height: 90vh; justify-content: center; align-items: center; }
         
-        /* Экраны входа и чата */
         #auth-screen, #chat-screen { width: 100%; max-width: 400px; display: none; flex-direction: column; }
         #chat-screen { height: 90vh; }
         
-        /* Стили для входа */
         .auth-box { background: #242f3d; padding: 20px; border-radius: 10px; display: flex; flex-direction: column; gap: 15px; }
         .auth-box h2 { margin: 0; text-align: center; }
         input { padding: 12px; border-radius: 8px; border: none; background: #17212b; color: white; outline: none; font-size: 16px; }
@@ -19,12 +17,26 @@
         button:hover { background: #3a6d9a; }
         .error-msg { color: #ff6b6b; font-size: 14px; text-align: center; margin: 0; }
         
-        /* Стили для чата */
         .chat-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
         #chat-box { flex: 1; overflow-y: auto; border: 1px solid #2b5278; padding: 10px; border-radius: 8px; background: #0e1621; }
         .message { background: #2b5278; padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; width: fit-content; max-width: 80%; word-wrap: break-word; }
         .message .sender { font-size: 12px; color: #7aa5d2; margin-bottom: 4px; display: block; }
         .input-area { display: flex; gap: 10px; margin-top: 10px; }
+
+        /* Стили для строки с сообщением и кнопкой удаления */
+        .message .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .message .msg-text { word-break: break-word; }
+        .message .delete-btn {
+            background: transparent;
+            border: none;
+            color: #ff6b6b;
+            cursor: pointer;
+            font-size: 14px;
+            padding: 0 4px;
+            opacity: 0.6;
+            font-weight: normal;
+        }
+        .message .delete-btn:hover { opacity: 1; background: transparent; }
     </style>
 </head>
 <body>
@@ -57,7 +69,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
         import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-        import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp, doc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
         // ВАША КОНФИГУРАЦИЯ
         const firebaseConfig = {
@@ -87,17 +99,15 @@
         const messageInput = document.getElementById('message-input');
         const sendBtn = document.getElementById('send-btn');
 
-        let unsubscribeMessages = null; // Для отписки от базы при выходе
+        let unsubscribeMessages = null;
 
         // --- 1. ОТСЛЕЖИВАНИЕ СОСТОЯНИЯ АВТОРИЗАЦИИ ---
         onAuthStateChanged(auth, (user) => {
             if (user) {
-                // Пользователь вошел
                 authScreen.style.display = 'none';
                 chatScreen.style.display = 'flex';
                 startChat();
             } else {
-                // Пользователь вышел
                 authScreen.style.display = 'flex';
                 chatScreen.style.display = 'none';
                 chatBox.innerHTML = '';
@@ -105,11 +115,11 @@
             }
         });
 
-        // --- 2. ЛОГИКА ВХОДА И РЕГИСТРАЦИИ ---
+        // --- 2. ВХОД И РЕГИСТРАЦИЯ ---
         loginBtn.addEventListener('click', () => {
             authError.textContent = "";
             signInWithEmailAndPassword(auth, emailInput.value, passwordInput.value)
-                .catch((error) => authError.textContent = "Ошибка входа: неверная почта или пароль.");
+                .catch(() => authError.textContent = "Ошибка входа: неверная почта или пароль.");
         });
 
         registerBtn.addEventListener('click', () => {
@@ -130,15 +140,45 @@
             
             unsubscribeMessages = onSnapshot(q, (snapshot) => {
                 chatBox.innerHTML = ""; 
-                snapshot.forEach((doc) => {
-                    const msg = doc.data();
+                snapshot.forEach((docSnap) => {
+                    const msg = docSnap.data();
                     const div = document.createElement('div');
                     div.className = 'message';
                     
-                    // Показываем отправителя (берем имя из почты до @)
                     const senderName = msg.senderEmail ? msg.senderEmail.split('@')[0] : 'Аноним';
-                    
-                    div.innerHTML = `<span class="sender">${senderName}</span>${msg.text}`;
+
+                    const senderSpan = document.createElement('span');
+                    senderSpan.className = 'sender';
+                    senderSpan.textContent = senderName;
+                    div.appendChild(senderSpan);
+
+                    const row = document.createElement('div');
+                    row.className = 'row';
+
+                    const textSpan = document.createElement('span');
+                    textSpan.className = 'msg-text';
+                    textSpan.textContent = msg.text;
+                    row.appendChild(textSpan);
+
+                    // Кнопка удаления — только для своих сообщений
+                    if (auth.currentUser && msg.senderId === auth.currentUser.uid) {
+                        const delBtn = document.createElement('button');
+                        delBtn.className = 'delete-btn';
+                        delBtn.textContent = '🗑';
+                        delBtn.title = 'Удалить сообщение';
+                        delBtn.addEventListener('click', async () => {
+                            if (!confirm('Удалить это сообщение?')) return;
+                            try {
+                                await deleteDoc(doc(db, "test_messages", docSnap.id));
+                            } catch (e) {
+                                console.error("Ошибка удаления:", e);
+                                alert("Не удалось удалить: " + e.message);
+                            }
+                        });
+                        row.appendChild(delBtn);
+                    }
+
+                    div.appendChild(row);
                     chatBox.appendChild(div);
                 });
                 chatBox.scrollTop = chatBox.scrollHeight; 
@@ -154,7 +194,7 @@
                 await addDoc(collection(db, "test_messages"), {
                     text: text,
                     senderId: auth.currentUser.uid,
-                    senderEmail: auth.currentUser.email, // Сохраняем почту для отображения имени
+                    senderEmail: auth.currentUser.email,
                     createdAt: serverTimestamp()
                 });
                 messageInput.value = ""; 
